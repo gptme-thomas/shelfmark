@@ -1187,7 +1187,7 @@ class ExternalClientHandler(DownloadHandler, ABC):
                 logger.info("Found existing download in %s: %s", client.name, download_id)
 
                 if existing_status.complete and getattr(client, "stream_handoff", False) is True:
-                    return self._stream_handoff(task, download_id, progress_callback)
+                    return self._stream_handoff(client, task, download_id, progress_callback)
 
                 # If already complete, skip straight to file handling
                 if existing_status.complete:
@@ -1561,7 +1561,7 @@ class ExternalClientHandler(DownloadHandler, ABC):
                 return None
 
             if getattr(client, "stream_handoff", False) is True:
-                return self._stream_handoff(task, download_id, progress_callback)
+                return self._stream_handoff(client, task, download_id, progress_callback)
 
             # Handle completed file (wait briefly for files to appear)
             source_path_obj, path_error = self._wait_for_completed_path(
@@ -1610,6 +1610,7 @@ class ExternalClientHandler(DownloadHandler, ABC):
 
     def _stream_handoff(
         self,
+        client: DownloadClient,
         task: DownloadTask,
         download_id: str,
         progress_callback: Callable[[float], None],
@@ -1617,7 +1618,7 @@ class ExternalClientHandler(DownloadHandler, ABC):
         """Fork: finish a stream-only download (Decypharr) without copying anything."""
         progress_callback(100)
         self._on_download_complete(task)
-        routing.after_stream_handoff(task)
+        routing.after_stream_handoff(task, routing.stream_names(client, download_id))
         routing.forget(task.task_id)
         logger.info("Stream handoff complete for %s (%s)", task.task_id, download_id)
         return HandoffResult(

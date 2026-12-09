@@ -253,10 +253,15 @@ def after_add(route: Route, download_id: str) -> None:
         logger.warning("Routing: could not force-start %s: %s", download_id, type(e).__name__)
 
 
-def after_stream_handoff(task: DownloadTask) -> None:
-    """Ask the players to rescan, in the background, once Decypharr has linked a book."""
+def after_stream_handoff(task: DownloadTask, names: list[str] | None = None) -> None:
+    """In the background, once Decypharr has linked a book: ask the players to rescan, then
+    give the new item proper metadata (``library_fix``). ``names`` are the folder names the
+    book has in Decypharr's virtual folders (the torrent name)."""
+    from shelfmark.download.clients import library_fix
+
     jobs = _scan_jobs()
-    if not jobs:
+    fix = bool(names) and library_fix.configured()
+    if not jobs and not fix:
         return
     delay = _env_number("ROUTING_SCAN_DELAY_SECONDS", 15.0) or 0.0
 
@@ -268,8 +273,28 @@ def after_stream_handoff(task: DownloadTask) -> None:
                 logger.info("Routing: %s rescan -> HTTP %s", name, response.status_code)
             except requests.RequestException as e:
                 logger.warning("Routing: %s rescan failed: %s", name, type(e).__name__)
+        if fix:
+            library_fix.fix_stream_book(task, names or [])
 
     threading.Thread(target=run, name=f"rescan-{task.task_id[:8]}", daemon=True).start()
+
+
+def stream_names(client: object, download_id: str) -> list[str]:
+    """The folder names a Decypharr torrent gets: its name and its content folder."""
+    names: list[str] = []
+    try:
+        torrent, _error = client._get_torrent_info(download_id)  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001
+        return names
+    if torrent is None:
+        return names
+    values = (getattr(torrent, "name", None), getattr(torrent, "content_path", None))
+    names.extend(
+        value.rstrip("/").rsplit("/", 1)[-1]
+        for value in values
+        if isinstance(value, str) and value.strip()
+    )
+    return list(dict.fromkeys(names))
 
 
 def _ids(name: str) -> list[str]:
