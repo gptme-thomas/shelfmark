@@ -56,12 +56,16 @@ class BookInfo:
     def from_task(cls, task: DownloadTask) -> BookInfo:
         authors = [a.strip() for a in re.split(r",|&| and ", task.author or "") if a.strip()]
         title = (task.title or "").strip() or None
+        subtitle = (task.subtitle or "").strip() or None
+        if title and subtitle and title.lower().endswith(subtitle.lower()):
+            # Metadata providers often give "Title: Subtitle" as the title.
+            title = title[: -len(subtitle)].rstrip(" :-\u2013\u2014") or title
         if title and title.lower() in _PLACEHOLDERS:
             title = None
         return cls(
             title=title,
             authors=authors,
-            subtitle=(task.subtitle or "").strip() or None,
+            subtitle=subtitle,
             series_name=(task.series_name or "").strip() or None,
             series_position=task.series_position,
             year=(str(task.year).strip() if task.year else None) or None,

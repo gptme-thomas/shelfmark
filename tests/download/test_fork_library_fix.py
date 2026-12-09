@@ -20,6 +20,19 @@ def test_needs_fix():
     assert not needs_fix("The Infinity Machine", ["Sebastian Mallaby"], [NAME])
 
 
+def test_title_loses_its_subtitle():
+    task = SimpleNamespace(
+        title="The Infinity Machine: Demis Hassabis, DeepMind",
+        author="Sebastian Mallaby",
+        subtitle="Demis Hassabis, DeepMind",
+        series_name=None,
+        series_position=None,
+        year=None,
+        narrator=None,
+    )
+    assert BookInfo.from_task(task).title == "The Infinity Machine"
+
+
 def test_book_info_from_task():
     task = SimpleNamespace(
         title="The Infinity Machine",
