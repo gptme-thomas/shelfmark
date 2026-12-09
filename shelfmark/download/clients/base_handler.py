@@ -7,7 +7,7 @@ import math
 import shutil
 import time
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TypeGuard
 
@@ -24,6 +24,7 @@ from shelfmark.download.clients import (
     ExpectedFile,
     get_client,
     list_configured_clients,
+    routing,
 )
 from shelfmark.download.clients.settings import (
     STALL_TIMEOUT_DEFAULT_MINUTES,
@@ -462,6 +463,7 @@ class ExternalClientHandler(DownloadHandler, ABC):
         """Clean up external-client state after post-processing finishes."""
         if not success:
             self._cleanup_refs.pop(task.task_id, None)
+            routing.forget(task.task_id)
             return
 
         client_ref = self._cleanup_refs.pop(task.task_id, None)
@@ -469,6 +471,17 @@ class ExternalClientHandler(DownloadHandler, ABC):
             return
 
         client, download_id, protocol, added_by_shelfmark = client_ref
+
+        route = routing.route_for(task.task_id)
+        routing.forget(task.task_id)
+        if route is not None and route.remove_after_import and added_by_shelfmark:
+            # Fork: a public torrent that does not seed has nothing left to do in the client.
+            try:
+                if not client.remove(download_id, delete_files=True):
+                    logger.warning("Routing: could not remove torrent %s", download_id)
+            except _CLIENT_CLEANUP_ERRORS as e:
+                logger.warning("Routing: could not remove torrent %s: %s", download_id, e)
+            return
 
         if protocol == "usenet":
             # "Move" means copy into ingest then let the usenet client delete its own files.
@@ -1134,7 +1147,22 @@ class ExternalClientHandler(DownloadHandler, ABC):
             if not request:
                 return None
 
-            client = self._get_client(request.protocol)
+            # Fork: per-release routing (private tracker / AllDebrid-cached / public torrent).
+            route = (
+                routing.choose(task, request.url, request.expected_hash)
+                if request.protocol == "torrent"
+                else None
+            )
+            if route is not None:
+                client = route.client
+                request = replace(
+                    request,
+                    seeding_time_limit=route.seeding_time_limit,
+                    ratio_limit=route.ratio_limit,
+                )
+                status_callback("resolving", route.label)
+            else:
+                client = self._get_client(request.protocol)
             if not client:
                 configured = self._list_configured_clients()
                 if not configured:
@@ -1157,6 +1185,9 @@ class ExternalClientHandler(DownloadHandler, ABC):
             if existing:
                 download_id, existing_status = existing
                 logger.info("Found existing download in %s: %s", client.name, download_id)
+
+                if existing_status.complete and getattr(client, "stream_handoff", False) is True:
+                    return self._stream_handoff(task, download_id, progress_callback)
 
                 # If already complete, skip straight to file handling
                 if existing_status.complete:
@@ -1245,6 +1276,8 @@ class ExternalClientHandler(DownloadHandler, ABC):
                 )
                 if request.protocol == "torrent":
                     torrent_ledger.record(download_id, task.task_id)
+                if route is not None:
+                    routing.after_add(route, download_id)
                 if getattr(client, "handoff_only", False) is True:
                     if cancel_flag.is_set():
                         # The file is published and unpublishing it would race a watcher
@@ -1301,7 +1334,7 @@ class ExternalClientHandler(DownloadHandler, ABC):
         status_callback: Callable[[str, str | None], None],
         *,
         added_by_shelfmark: bool = False,
-    ) -> str | None:
+    ) -> str | HandoffResult | None:
         """Poll the download client for progress and handle completion.
 
         ``added_by_shelfmark`` is False when the task joined a torrent the client already had;
@@ -1527,6 +1560,9 @@ class ExternalClientHandler(DownloadHandler, ABC):
                 )
                 return None
 
+            if getattr(client, "stream_handoff", False) is True:
+                return self._stream_handoff(task, download_id, progress_callback)
+
             # Handle completed file (wait briefly for files to appear)
             source_path_obj, path_error = self._wait_for_completed_path(
                 client=client,
@@ -1571,6 +1607,23 @@ class ExternalClientHandler(DownloadHandler, ABC):
             self._cleanup_refs[task.task_id] = (client, download_id, protocol, added_by_shelfmark)
 
         return result
+
+    def _stream_handoff(
+        self,
+        task: DownloadTask,
+        download_id: str,
+        progress_callback: Callable[[float], None],
+    ) -> HandoffResult:
+        """Fork: finish a stream-only download (Decypharr) without copying anything."""
+        progress_callback(100)
+        self._on_download_complete(task)
+        routing.after_stream_handoff(task)
+        routing.forget(task.task_id)
+        logger.info("Stream handoff complete for %s (%s)", task.task_id, download_id)
+        return HandoffResult(
+            path=download_id,
+            message="Ready to stream from AllDebrid (Decypharr), nothing copied",
+        )
 
     def _handle_completed_file(
         self,

@@ -1,0 +1,40 @@
+name: Fork image (shelfmark-lite)
+# Fork only (gptme-thomas/shelfmark): builds the Lite image from the `thomas` branch for one host
+# (amd64) and publishes ghcr.io/gptme-thomas/shelfmark-lite:thomas plus a sha tag.
+on:
+  push:
+    branches:
+      - thomas
+  workflow_dispatch:
+permissions: read-all
+
+jobs:
+  build:
+    if: github.repository_owner == 'gptme-thomas'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4.4.0
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: shelfmark-lite
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/gptme-thomas/shelfmark-lite:thomas
+            ghcr.io/gptme-thomas/shelfmark-lite:sha-${{ github.sha }}
+          build-args: |
+            BUILD_VERSION=thomas-${{ github.sha }}
+            RELEASE_VERSION=thomas
+          cache-from: type=gha,scope=fork-lite
+          cache-to: type=gha,scope=fork-lite,mode=max,ignore-error=true

@@ -41,6 +41,9 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     ("shelfmark/download/clients/qbittorrent.py", "qbittorrentapi"): (
         "qbittorrent-api keeps its own HTTP session inside the library"
     ),
+    ("shelfmark/download/clients/decypharr.py", "qbittorrentapi"): (
+        "Decypharr speaks the qBittorrent API through the same library"
+    ),
     ("shelfmark/download/clients/settings.py", "qbittorrentapi"): (
         "the qBittorrent connection test uses the same library"
     ),
