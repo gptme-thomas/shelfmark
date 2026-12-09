@@ -54,7 +54,11 @@ class BookInfo:
 
     @classmethod
     def from_task(cls, task: DownloadTask) -> BookInfo:
-        authors = [a.strip() for a in re.split(r",|&| and ", task.author or "") if a.strip()]
+        authors = [
+            a.strip()
+            for a in re.split(r",|&| and ", task.author or "")
+            if a.strip() and a.strip().lower() not in _PLACEHOLDERS
+        ]
         title = (task.title or "").strip() or None
         subtitle = (task.subtitle or "").strip() or None
         if title and subtitle and title.lower().endswith(subtitle.lower()):
