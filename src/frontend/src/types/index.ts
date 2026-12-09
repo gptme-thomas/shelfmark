@@ -465,6 +465,7 @@ export interface ReleaseColumnConfig {
   supported_filters?: string[]; // Which filters this source supports: ["format", "language", "indexer"]
   extra_sort_options?: ExtraSortOption[]; // Additional sort options not tied to a column
   action_button?: SourceActionButton; // Custom action button (replaces default expand search)
+  preserve_order?: boolean; // Default view keeps the source's own ranking (fork: Best tab)
 }
 
 // A downloadable release from any source

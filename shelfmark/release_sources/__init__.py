@@ -212,6 +212,7 @@ class ReleaseColumnConfig:
     action_button: SourceActionButton | None = (
         None  # Custom action button (replaces default expand search)
     )
+    preserve_order: bool = False  # Default view keeps the source's own ranking
 
 
 def _split_grid_template(template: str) -> list[str]:
@@ -346,6 +347,9 @@ def serialize_column_config(config: ReleaseColumnConfig) -> dict[str, Any]:
             "label": config.action_button.label,
             "action": config.action_button.action,
         }
+
+    if config.preserve_order:
+        result["preserve_order"] = True
 
     return result
 
@@ -514,6 +518,7 @@ _SOURCES: dict[str, type[ReleaseSource]] = {}
 _HANDLERS: dict[str, type[DownloadHandler]] = {}
 _BUILTIN_SOURCE_MODULES = (
     "shelfmark.release_sources.audiobookbay",
+    "shelfmark.release_sources.best",  # fork: combined, ranked audiobook source
     "shelfmark.release_sources.direct_download",
     "shelfmark.release_sources.irc",
     "shelfmark.release_sources.jackett",

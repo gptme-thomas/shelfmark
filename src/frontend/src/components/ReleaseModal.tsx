@@ -1136,7 +1136,8 @@ const ReleaseModalSession = ({
       filtered = sortReleasesByFormat(filtered, currentSort.value, currentSort.direction);
     } else if (currentSort && allSortOptions.length > 0) {
       filtered = sortReleases(filtered, currentSort.key, currentSort.direction);
-    } else {
+    } else if (!releasesBySource[activeTab]?.column_config?.preserve_order) {
+      // A source that ranks its results itself (fork: Best tab) keeps its order.
       const responseBook = releasesBySource[activeTab]?.book;
       const titleCandidates = getBookTitleCandidates(book, responseBook);
       const authorCandidates = getBookAuthorCandidates(book, responseBook);
